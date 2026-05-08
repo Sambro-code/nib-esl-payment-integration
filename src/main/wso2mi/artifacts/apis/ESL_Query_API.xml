@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<<<<<<< HEAD
 
 <api xmlns="http://ws.apache.org/ns/synapse"
      name="ESL_Query_API"
@@ -225,4 +226,65 @@
 
     </resource>
 
+=======
+<api context="/nib/esl/payment/query" name="ESL_Query_API" xmlns="http://ws.apache.org/ns/synapse">
+    <resource methods="POST" uri-template="/">
+        <inSequence>
+            <!-- Log incoming request -->
+            <log level="custom">
+                <property name="ESL_Query_API" value="Request received"/>
+                <property name="transID" expression="json-eval($.transID)"/>
+                <property name="billRefNumber" expression="json-eval($.billRefNumber)"/>
+            </log>
+            <!-- Validate required fields -->
+            <filter source="boolean(json-eval($.transType))" regex="false">
+                <then>
+                    <payloadFactory media-type="json">
+                        <format>{"errorMessage": "Missing transType"}</format>
+                    </payloadFactory>
+                    <respond/>
+                </then>
+            </filter>
+            <!-- Ensure transType is QueryBillRequest -->
+            <filter source="json-eval($.transType)" regex="QueryBillRequest">
+                <then>
+                    <!-- Call JWT Token Handler -->
+                    <sequence key="JWT_Token_Handler"/>
+                    <!-- Set backend endpoint -->
+                    <property name="ESL_BACKEND_URL" expression="get-property('service_params', 'ESL_API_BASE_URL')" scope="default"/>
+                    <property name="REST_URL_POSTFIX" value="/payment/query" scope="axis2"/>
+                    <!-- Forward to ESL -->
+                    <send>
+                        <endpoint>
+                            <http method="post" uri-template="{get-property('ESL_BACKEND_URL')}/payment/query"/>
+                        </endpoint>
+                    </send>
+                </then>
+                <else>
+                    <payloadFactory media-type="json">
+                        <format>{"errorMessage": "Invalid transType. Must be 'QueryBillRequest'"}</format>
+                    </payloadFactory>
+                    <respond/>
+                </else>
+            </filter>
+        </inSequence>
+        <outSequence>
+            <!-- Log response -->
+            <log level="custom">
+                <property name="ESL_Query_API" value="Response received"/>
+                <property name="resultCode" expression="json-eval($.resultCode)"/>
+                <property name="resultDesc" expression="json-eval($.resultDesc)"/>
+            </log>
+            <!-- Return response to client -->
+            <send/>
+        </outSequence>
+        <faultSequence>
+            <payloadFactory media-type="json">
+                <format>{"errorMessage": "Internal server error occurred"}</format>
+            </payloadFactory>
+            <property name="HTTP_SC" value="500" scope="axis2"/>
+            <respond/>
+        </faultSequence>
+    </resource>
+>>>>>>> 8fab4e14754fa2e7e5c8b4c9a990cd6f7df0868d
 </api>

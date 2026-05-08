@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <sequence name="JWT_Token_Handler" xmlns="http://ws.apache.org/ns/synapse">
     
+<<<<<<< HEAD
     <!-- ================================================================
          STEP 1: Read cached token and expiry from governance registry
     ================================================================= -->
@@ -31,12 +32,49 @@
                     <property name="token_valid" value="false" scope="default"/>
                 </else>
             </filter>
+=======
+    <!-- Properties for token storage -->
+    <property name="TOKEN_CACHE_KEY" value="esl.access.token" scope="registry"/>
+    <property name="TOKEN_EXPIRY_KEY" value="esl.token.expiry" scope="registry"/>
+    
+    <!-- Try to get existing token from registry -->
+    <script language="js">
+        <![CDATA[
+            var registry = mc.getConfiguration().getRegistry();
+            var token = registry.getResource(new org.wso2.carbon.registry.core.RegistryConstants.GOVERNANCE_REGISTRY_BASE_PATH + "esl.access.token");
+            var expiry = registry.getResource(new org.wso2.carbon.registry.core.RegistryConstants.GOVERNANCE_REGISTRY_BASE_PATH + "esl.token.expiry");
+            
+            if (token != null && expiry != null) {
+                mc.setProperty("cached_token", token.getContent());
+                mc.setProperty("token_expiry", expiry.getContent());
+            }
+        ]]>
+    </script>
+    
+    <!-- Check if token exists and is still valid -->
+    <filter source="boolean(get-property('cached_token'))" regex="true">
+        <then>
+            <script language="js">
+                <![CDATA[
+                    var currentTime = new Date().getTime();
+                    var expiryTime = parseFloat(mc.getProperty("token_expiry"));
+                    
+                    if (currentTime < expiryTime) {
+                        mc.setProperty("token_valid", "true");
+                        mc.setProperty("jwt_token", mc.getProperty("cached_token"));
+                    } else {
+                        mc.setProperty("token_valid", "false");
+                    }
+                ]]>
+            </script>
+>>>>>>> 8fab4e14754fa2e7e5c8b4c9a990cd6f7df0868d
         </then>
         <else>
             <property name="token_valid" value="false" scope="default"/>
         </else>
     </filter>
     
+<<<<<<< HEAD
     <!-- ================================================================
          STEP 3: Fetch a new token if needed
     ================================================================= -->
@@ -48,6 +86,21 @@
             <!-- Build the form-urlencoded auth request -->
             <payloadFactory media-type="text">
                 <format>grant_type=$1&amp;client_id=$2&amp;client_secret=$3&amp;username=$4&amp;password=$5</format>
+=======
+    <!-- If token invalid or missing, get a new one -->
+    <filter source="boolean(get-property('token_valid'))" regex="false">
+        <then>
+            <payloadFactory media-type="json">
+                <format>
+                    {
+                        "grant_type": "$1",
+                        "client_id": "$2",
+                        "client_secret": "$3",
+                        "username": "$4",
+                        "password": "$5"
+                    }
+                </format>
+>>>>>>> 8fab4e14754fa2e7e5c8b4c9a990cd6f7df0868d
                 <args>
                     <arg evaluator="xml" expression="get-property('ESL_GRANT_TYPE')"/>
                     <arg evaluator="xml" expression="get-property('ESL_CLIENT_ID')"/>
@@ -57,16 +110,34 @@
                 </args>
             </payloadFactory>
             
+<<<<<<< HEAD
             <!-- Set Content-Type headers -->
             <property name="messageType" value="application/x-www-form-urlencoded" scope="axis2"/>
             <property name="ContentType" value="application/x-www-form-urlencoded" scope="axis2"/>
             
             <!-- Store auth URL in uri.var property -->
             <property name="uri.var.authUrl" expression="get-property('ESL_AUTH_URL')" scope="default"/>
+=======
+            <property name="messageType" value="application/x-www-form-urlencoded" scope="axis2"/>
+            
+            <!-- Convert JSON to form-urlencoded -->
+            <script language="js">
+                <![CDATA[
+                    var payload = mc.getPayloadJSON();
+                    var params = [];
+                    for (var key in payload) {
+                        params.push(encodeURIComponent(key) + '=' + encodeURIComponent(payload[key]));
+                    }
+                    var formBody = params.join('&');
+                    mc.setPayloadXML(<params>{formBody}</params>);
+                ]]>
+            </script>
+>>>>>>> 8fab4e14754fa2e7e5c8b4c9a990cd6f7df0868d
             
             <!-- Call token endpoint -->
             <call>
                 <endpoint>
+<<<<<<< HEAD
                     <http method="post" uri-template="{uri.var.authUrl}"/>
                 </endpoint>
             </call>
@@ -121,6 +192,36 @@
     <!-- ================================================================
          STEP 4: Attach Bearer token to outgoing Authorization header
     ================================================================= -->
+=======
+                    <http method="post" uri-template="{get-property('ESL_AUTH_URL')}"/>
+                </endpoint>
+            </call>
+            
+            <!-- Extract token from response -->
+            <script language="js">
+                <![CDATA[
+                    var response = mc.getPayloadJSON();
+                    if (response.access_token) {
+                        mc.setProperty("jwt_token", response.access_token);
+                        mc.setProperty("refresh_token", response.refresh_token);
+                        
+                        // Set expiry to 4.5 minutes (to be safe before actual 5 min expiry)
+                        var expiryTime = new Date().getTime() + (4.5 * 60 * 1000);
+                        mc.setProperty("token_expiry", expiryTime.toString());
+                        
+                        // Cache in registry
+                        var registry = mc.getConfiguration().getRegistry();
+                        registry.put("esl.access.token", response.access_token);
+                        registry.put("esl.token.expiry", expiryTime.toString());
+                        registry.put("esl.refresh.token", response.refresh_token);
+                    }
+                ]]>
+            </script>
+        </then>
+    </filter>
+    
+    <!-- Attach token to Authorization header for downstream call -->
+>>>>>>> 8fab4e14754fa2e7e5c8b4c9a990cd6f7df0868d
     <header name="Authorization" expression="fn:concat('Bearer ', get-property('jwt_token'))" scope="transport"/>
     
 </sequence>

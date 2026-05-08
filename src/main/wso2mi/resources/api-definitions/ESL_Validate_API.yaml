@@ -1,11 +1,20 @@
 openapi: 3.0.1
 info:
+<<<<<<< HEAD
   title: ESL_Confirm_API
   description: API Definition of ESL_Validate_API
   version: 1.0.0
 servers:
 - url: http://localhost:8290/nib/esl/payment/confirm
 - url: https://localhost:8253/nib/esl/payment/confirm
+=======
+  title: ESL_Validate_API
+  description: API Definition of ESL_Validate_API
+  version: 1.0.0
+servers:
+- url: http://localhost:8290/nib/esl/payment/validate
+- url: https://localhost:8253/nib/esl/payment/validate
+>>>>>>> 8fab4e14754fa2e7e5c8b4c9a990cd6f7df0868d
 paths:
   /:
     post:

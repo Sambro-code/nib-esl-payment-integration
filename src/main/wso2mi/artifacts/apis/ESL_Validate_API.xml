@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<<<<<<< HEAD
 <api xmlns="http://ws.apache.org/ns/synapse" name="ESL_Confirm_API" context="/nib/esl/payment/confirm">
 
     <resource methods="POST" uri-template="/">
@@ -63,10 +64,69 @@
         <faultSequence>
             <payloadFactory media-type="json">
                 <format>{"status":"ERROR","errorMessage":"Internal server error"}</format>
+=======
+<api context="/nib/esl/payment/validate" name="ESL_Validate_API" xmlns="http://ws.apache.org/ns/synapse">
+    <resource methods="POST" uri-template="/">
+        <inSequence>
+            <log level="custom">
+                <property name="ESL_Validate_API" value="Request received"/>
+                <property name="transID" expression="json-eval($.transID)"/>
+                <property name="transAmount" expression="json-eval($.transAmount)"/>
+            </log>
+            <!-- Validate required fields -->
+            <filter source="boolean(json-eval($.transType))" regex="false">
+                <then>
+                    <payloadFactory media-type="json">
+                        <format>{"errorMessage": "Missing transType"}</format>
+                    </payloadFactory>
+                    <respond/>
+                </then>
+            </filter>
+            <filter source="json-eval($.transType)" regex="PayBillRequest">
+                <then>
+                    <!-- Check for kycInfo -->
+                    <filter source="boolean(json-eval($.kycInfo))" regex="false">
+                        <then>
+                            <payloadFactory media-type="json">
+                                <format>{"errorMessage": "Missing kycInfo (firstName and lastName required)"}</format>
+                            </payloadFactory>
+                            <respond/>
+                        </then>
+                    </filter>
+                    <sequence key="JWT_Token_Handler"/>
+                    <property name="ESL_BACKEND_URL" expression="get-property('service_params', 'ESL_API_BASE_URL')" scope="default"/>
+                    <send>
+                        <endpoint>
+                            <http method="post" uri-template="{get-property('ESL_BACKEND_URL')}/payment/validate"/>
+                        </endpoint>
+                    </send>
+                </then>
+                <else>
+                    <payloadFactory media-type="json">
+                        <format>{"errorMessage": "Invalid transType. Must be 'PayBillRequest'"}</format>
+                    </payloadFactory>
+                    <respond/>
+                </else>
+            </filter>
+        </inSequence>
+        <outSequence>
+            <log level="custom">
+                <property name="ESL_Validate_API" value="Response received"/>
+                <property name="thirdPartyTransID" expression="json-eval($.thirdPartyTransID)"/>
+            </log>
+            <send/>
+        </outSequence>
+        <faultSequence>
+            <payloadFactory media-type="json">
+                <format>{"errorMessage": "Internal server error occurred"}</format>
+>>>>>>> 8fab4e14754fa2e7e5c8b4c9a990cd6f7df0868d
             </payloadFactory>
             <property name="HTTP_SC" value="500" scope="axis2"/>
             <respond/>
         </faultSequence>
     </resource>
+<<<<<<< HEAD
 
+=======
+>>>>>>> 8fab4e14754fa2e7e5c8b4c9a990cd6f7df0868d
 </api>
