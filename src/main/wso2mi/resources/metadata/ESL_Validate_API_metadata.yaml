@@ -1,0 +1,10 @@
+---
+key: "ESL_Validate_API-1.0.0"
+name : "ESL_Validate_API"
+displayName : "ESL_Validate_API"
+description: "ESL_Validate_API"
+version: "1.0.0"
+serviceUrl: "https://{MI_HOST}:{MI_PORT}/nib/esl/payment2"
+definitionType: "OAS3"
+securityType: "BASIC"
+mutualSSLEnabled: false

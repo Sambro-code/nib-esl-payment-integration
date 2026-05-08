@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<api xmlns="http://ws.apache.org/ns/synapse"
+     name="ESL_Query_API"
+     context="/nib/esl/payment/query">
+
+    <resource methods="POST" uri-template="/">
+
+        <inSequence>
+
+            <!-- Request Log -->
+            <log level="custom">
+                <property
+                    name="ESL_Query_API"
+                    value="Request received"/>
+
+                <property
+                    name="transID"
+                    expression="json-eval($.transID)"/>
+
+                <property
+                    name="billRefNumber"
+                    expression="json-eval($.billRefNumber)"/>
+            </log>
+
+            <!-- Validate Request -->
+            <script language="js">
+                <![CDATA[
+                    try {
+
+                        var payload = mc.getPayloadJSON();
+
+                        if (
+                            payload == null ||
+                            payload.transType == null ||
+                            payload.transType !== "QueryBillRequest"
+                        ) {
+
+                            mc.setProperty(
+                                "INVALID_TRANS_TYPE",
+                                "true"
+                            );
+
+                            mc.setProperty(
+                                "ERROR_MESSAGE",
+                                "Invalid transType. Must be 'QueryBillRequest'"
+                            );
+
+                        } else {
+
+                            mc.setProperty(
+                                "INVALID_TRANS_TYPE",
+                                "false"
+                            );
+                        }
+
+                    } catch (e) {
+
+                        mc.setProperty(
+                            "INVALID_TRANS_TYPE",
+                            "true"
+                        );
+
+                        mc.setProperty(
+                            "ERROR_MESSAGE",
+                            "Invalid JSON payload"
+                        );
+                    }
+                ]]>
+            </script>
+
+            <!-- Debug Logs -->
+            <log level="custom">
+
+                <property
+                    name="INVALID_TRANS_TYPE"
+                    expression="get-property('INVALID_TRANS_TYPE')"/>
+
+                <property
+                    name="ERROR_MESSAGE"
+                    expression="get-property('ERROR_MESSAGE')"/>
+
+            </log>
+
+            <!-- Validation Failure -->
+            <filter xpath="get-property('INVALID_TRANS_TYPE') = 'true'">
+
+                <then>
+
+                    <payloadFactory media-type="json">
+
+                        <format>
+                            {
+                                "status":"ERROR",
+                                "errorMessage":"$1"
+                            }
+                        </format>
+
+                        <args>
+                            <arg expression="get-property('ERROR_MESSAGE')"/>
+                        </args>
+
+                    </payloadFactory>
+
+                    <property
+                        name="HTTP_SC"
+                        value="400"
+                        scope="axis2"/>
+
+                    <respond/>
+
+                </then>
+
+            </filter>
+
+            <!-- JWT Token Handler -->
+            <sequence key="JWT_Token_Handler"/>
+
+            <!-- Backend URL -->
+            <property
+                name="backendUrl"
+                value="http://localhost:3000"
+                scope="default"/>
+
+            <!-- Backend URL Log -->
+            <log level="custom">
+
+                <property
+                    name="BACKEND_URL"
+                    expression="get-property('backendUrl')"/>
+
+            </log>
+            <property
+    name="messageType"
+    value="application/json"
+    scope="axis2"/>
+
+<property
+    name="ContentType"
+    value="application/json"
+    scope="axis2"/>
+
+            <!-- Forward Request -->
+            <call>
+    <endpoint>
+        <http
+            method="post"
+            uri-template="http://127.0.0.1:8081/RestApi/v1.1/payment/query"/>
+    </endpoint>
+</call>
+
+            <!-- Backend Response Log -->
+
+            <!-- Return Response -->
+            <respond/>
+
+        </inSequence>
+
+        <!-- Out Sequence -->
+        <outSequence>
+
+            <log level="custom">
+
+                <property
+                    name="ESL_Query_API"
+                    value="Response sent"/>
+
+            </log>
+
+            <send/>
+
+        </outSequence>
+
+        <!-- Fault Sequence -->
+        <faultSequence>
+
+    <log level="full">
+
+        <property
+            name="ERROR_MESSAGE"
+            expression="get-property('ERROR_MESSAGE')"/>
+
+        <property
+            name="ERROR_CODE"
+            expression="get-property('ERROR_CODE')"/>
+
+        <property
+            name="ERROR_DETAIL"
+            expression="get-property('ERROR_DETAIL')"/>
+
+        <property
+            name="ERROR_EXCEPTION"
+            expression="get-property('ERROR_EXCEPTION')"/>
+
+    </log>
+
+    <payloadFactory media-type="json">
+
+        <format>
+            {
+                "status":"ERROR",
+                "errorMessage":"$1",
+                "errorCode":"$2"
+            }
+        </format>
+
+        <args>
+
+            <arg expression="get-property('ERROR_MESSAGE')"/>
+
+            <arg expression="get-property('ERROR_CODE')"/>
+
+        </args>
+
+    </payloadFactory>
+
+    <property
+        name="HTTP_SC"
+        value="500"
+        scope="axis2"/>
+
+    <respond/>
+
+</faultSequence>
+
+    </resource>
+
+</api>

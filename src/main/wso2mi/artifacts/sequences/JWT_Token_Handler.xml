@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sequence name="JWT_Token_Handler" xmlns="http://ws.apache.org/ns/synapse">
+    
+    <!-- ================================================================
+         STEP 1: Read cached token and expiry from governance registry
+    ================================================================= -->
+    <property name="cached_token" expression="get-property('registry', 'gov:esl.access.token')" scope="default"/>
+    <property name="token_expiry" expression="get-property('registry', 'gov:esl.token.expiry')" scope="default"/>
+    
+    <!-- ================================================================
+         STEP 2: Check if cached token exists and is still valid
+    ================================================================= -->
+    <filter source="boolean(get-property('cached_token'))" regex="true">
+        <then>
+            <filter source="boolean(get-property('token_expiry'))" regex="true">
+                <then>
+                    <script language="js">
+                        <![CDATA[
+                            var currentTime = new Date().getTime();
+                            var expiryTime = parseFloat(mc.getProperty("token_expiry"));
+                            if (!isNaN(expiryTime) && currentTime < expiryTime) {
+                                mc.setProperty("token_valid", "true");
+                                mc.setProperty("jwt_token", mc.getProperty("cached_token"));
+                            } else {
+                                mc.setProperty("token_valid", "false");
+                            }
+                        ]]>
+                    </script>
+                </then>
+                <else>
+                    <property name="token_valid" value="false" scope="default"/>
+                </else>
+            </filter>
+        </then>
+        <else>
+            <property name="token_valid" value="false" scope="default"/>
+        </else>
+    </filter>
+    
+    <!-- ================================================================
+         STEP 3: Fetch a new token if needed
+    ================================================================= -->
+    <filter source="boolean(get-property('token_valid'))" regex="false">
+        <then>
+            <!-- Preserve the original request payload -->
+            <property name="ORIGINAL_PAYLOAD" expression="$body" scope="default" type="OM"/>
+            
+            <!-- Build the form-urlencoded auth request -->
+            <payloadFactory media-type="text">
+                <format>grant_type=$1&amp;client_id=$2&amp;client_secret=$3&amp;username=$4&amp;password=$5</format>
+                <args>
+                    <arg evaluator="xml" expression="get-property('ESL_GRANT_TYPE')"/>
+                    <arg evaluator="xml" expression="get-property('ESL_CLIENT_ID')"/>
+                    <arg evaluator="xml" expression="get-property('ESL_CLIENT_SECRET')"/>
+                    <arg evaluator="xml" expression="get-property('ESL_USERNAME')"/>
+                    <arg evaluator="xml" expression="get-property('ESL_PASSWORD')"/>
+                </args>
+            </payloadFactory>
+            
+            <!-- Set Content-Type headers -->
+            <property name="messageType" value="application/x-www-form-urlencoded" scope="axis2"/>
+            <property name="ContentType" value="application/x-www-form-urlencoded" scope="axis2"/>
+            
+            <!-- Store auth URL in uri.var property -->
+            <property name="uri.var.authUrl" expression="get-property('ESL_AUTH_URL')" scope="default"/>
+            
+            <!-- Call token endpoint -->
+            <call>
+                <endpoint>
+                    <http method="post" uri-template="{uri.var.authUrl}"/>
+                </endpoint>
+            </call>
+            
+            <!-- Parse token response -->
+            <script language="js">
+                <![CDATA[
+                    var response = mc.getPayloadJSON();
+                    if (response && response.access_token) {
+                        mc.setProperty("jwt_token", response.access_token);
+                        mc.setProperty("refresh_token", response.refresh_token || "");
+                        var expiryMs = new Date().getTime() + (4.5 * 60 * 1000);
+                        mc.setProperty("token_expiry", expiryMs.toString());
+                        mc.setProperty("NEW_ACCESS_TOKEN", response.access_token);
+                        mc.setProperty("NEW_TOKEN_EXPIRY", expiryMs.toString());
+                        mc.setProperty("NEW_REFRESH_TOKEN", response.refresh_token || "");
+                        mc.setProperty("token_valid", "true");
+                    } else {
+                        mc.setProperty("token_valid", "false");
+                        mc.setProperty("TOKEN_ERROR", "No access_token in auth endpoint response");
+                    }
+                ]]>
+            </script>
+            
+            <!-- Persist token to registry -->
+            <filter source="boolean(get-property('token_valid'))" regex="true">
+                <then>
+                    <property name="esl.access.token" expression="get-property('NEW_ACCESS_TOKEN')" scope="registry"/>
+                    <property name="esl.token.expiry" expression="get-property('NEW_TOKEN_EXPIRY')" scope="registry"/>
+                    <property name="esl.refresh.token" expression="get-property('NEW_REFRESH_TOKEN')" scope="registry"/>
+                    <!-- RESTORE original payload before continuing -->
+                    <property name="body" expression="get-property('ORIGINAL_PAYLOAD')" scope="default"/>
+                </then>
+            </filter>
+            
+            <!-- Return error if token fetch failed -->
+            <filter source="boolean(get-property('token_valid'))" regex="false">
+                <then>
+                    <payloadFactory media-type="json">
+                        <format>{"error": "token_fetch_failed", "message": "$1"}</format>
+                        <args>
+                            <arg evaluator="xml" expression="get-property('TOKEN_ERROR')"/>
+                        </args>
+                    </payloadFactory>
+                    <property name="HTTP_SC" value="502" scope="axis2"/>
+                    <respond/>
+                </then>
+            </filter>
+        </then>
+    </filter>
+    
+    <!-- ================================================================
+         STEP 4: Attach Bearer token to outgoing Authorization header
+    ================================================================= -->
+    <header name="Authorization" expression="fn:concat('Bearer ', get-property('jwt_token'))" scope="transport"/>
+    
+</sequence>
